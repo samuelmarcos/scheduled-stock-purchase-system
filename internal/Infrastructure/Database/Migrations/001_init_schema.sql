@@ -1,0 +1,124 @@
+-- Sistema de Compra Programada - Schema Inicial
+-- Baseado no diagrama ER
+
+CREATE TABLE IF NOT EXISTS clientes (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    nome VARCHAR(200) NOT NULL,
+    cpf VARCHAR(11) NOT NULL UNIQUE,
+    email VARCHAR(200) NOT NULL,
+    valor_mensal DECIMAL(18,2) NOT NULL,
+    ativo BOOLEAN DEFAULT TRUE,
+    data_adesao DATETIME NOT NULL,
+    data_saida DATETIME NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS contas_graficas (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    cliente_id BIGINT NULL,
+    numero_conta VARCHAR(20) NOT NULL UNIQUE,
+    tipo ENUM('MASTER','FILHOTE') NOT NULL,
+    data_criacao DATETIME NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (cliente_id) REFERENCES clientes(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS custodias (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    conta_grafica_id BIGINT NOT NULL,
+    ticker VARCHAR(10) NOT NULL,
+    quantidade INT NOT NULL DEFAULT 0,
+    preco_medio DECIMAL(18,4) NOT NULL DEFAULT 0,
+    data_ultima_atualizacao DATETIME NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_custodia_conta_ticker (conta_grafica_id, ticker),
+    FOREIGN KEY (conta_grafica_id) REFERENCES contas_graficas(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS cestas_recomendacao (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    nome VARCHAR(100) NOT NULL,
+    ativa BOOLEAN DEFAULT FALSE,
+    data_criacao DATETIME NOT NULL,
+    data_desativacao DATETIME NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS itens_cesta (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    cesta_id BIGINT NOT NULL,
+    ticker VARCHAR(10) NOT NULL,
+    percentual DECIMAL(5,2) NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (cesta_id) REFERENCES cestas_recomendacao(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS ordens_compra (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    conta_master_id BIGINT NOT NULL,
+    ticker VARCHAR(10) NOT NULL,
+    quantidade INT NOT NULL,
+    preco_unitario DECIMAL(18,4) NOT NULL,
+    tipo_mercado ENUM('LOTE','FRACIONARIO') NOT NULL,
+    data_execucao DATETIME NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (conta_master_id) REFERENCES contas_graficas(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS distribuicoes (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    ordem_compra_id BIGINT NOT NULL,
+    custodia_filhote_id BIGINT NOT NULL,
+    ticker VARCHAR(10) NOT NULL,
+    quantidade INT NOT NULL,
+    preco_unitario DECIMAL(18,4) NOT NULL,
+    data_distribuicao DATETIME NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (ordem_compra_id) REFERENCES ordens_compra(id) ON DELETE CASCADE,
+    FOREIGN KEY (custodia_filhote_id) REFERENCES custodias(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS eventos_ir (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    cliente_id BIGINT NOT NULL,
+    tipo ENUM('DEDO_DURO','IR_VENDA') NOT NULL,
+    valor_base DECIMAL(18,2) NOT NULL,
+    valor_ir DECIMAL(18,2) NOT NULL,
+    publicado_kafka BOOLEAN DEFAULT FALSE,
+    data_evento DATETIME NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (cliente_id) REFERENCES clientes(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS cotacoes (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    data_pregao DATE NOT NULL,
+    ticker VARCHAR(10) NOT NULL,
+    preco_abertura DECIMAL(18,4) NOT NULL,
+    preco_fechamento DECIMAL(18,4) NOT NULL,
+    preco_maximo DECIMAL(18,4) NOT NULL,
+    preco_minimo DECIMAL(18,4) NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_cotacao_data_ticker (data_pregao, ticker)
+);
+
+CREATE TABLE IF NOT EXISTS rebalanceamentos (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    cliente_id BIGINT NOT NULL,
+    tipo ENUM('MUDANCA_CESTA','DESVIO') NOT NULL,
+    ticker_vendido VARCHAR(10) NULL,
+    ticker_comprado VARCHAR(10) NULL,
+    valor_venda DECIMAL(18,2) NULL,
+    data_rebalanceamento DATETIME NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (cliente_id) REFERENCES clientes(id) ON DELETE CASCADE
+);

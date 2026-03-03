@@ -35,12 +35,8 @@ func NewWebServer(logger logger.Logger, router *gin.Engine, port string) *WebSer
 	}
 }
 
-func (w *WebServer) AddHandler(method string, path string, handler gin.HandlerFunc) {
-	w.Handlers = append(w.Handlers, Handler{
-		Path:        path,
-		Method:      method,
-		HandlerFunc: handler,
-	})
+func (w *WebServer) AddHandlers(handlers []Handler) {
+	w.Handlers = append(w.Handlers, handlers...)
 }
 
 func (w *WebServer) Start() {

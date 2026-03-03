@@ -20,9 +20,48 @@ Copie o `.env.example` para `.env` e ajuste se necessário:
 cp .env.example .env
 ```
 
+## Arquitetura DDD
+
+O projeto foi desenvolvido utilizando **Domain-Driven Design (DDD)**, uma abordagem que coloca o domínio de negócio no centro do design e organiza o código em camadas bem definidas. O DDD ajuda a manter a complexidade sob controle, facilita a evolução do sistema e torna as regras de negócio explícitas e testáveis.
+
+### Bounded Contexts
+
+O sistema é dividido em **Bounded Contexts** (contextos delimitados), cada um com sua própria linguagem ubíqua e responsabilidades:
+
+| Contexto | Responsabilidade |
+|----------|------------------|
+| **Client** | Adesão, saída e alteração de aporte do cliente |
+| **Portfolio** | Custódia, posições e carteira do cliente |
+| **Recommendation** | Cesta Top Five e composição de ativos |
+| **MarketData** | Cotações (COTAHIST da B3) |
+| **Trading** | Motor de compra consolidada |
+| **Distribution** | Distribuição proporcional para contas filhote |
+| **Rebalancing** | Rebalanceamento da carteira |
+| **Tax** | IR dedo-duro, IR sobre vendas e eventos fiscais |
+| **Scheduler** | Agendamento (dias 5, 15 e 25) |
+
+### Camadas da Arquitetura
+
+| Camada | Função |
+|--------|--------|
+| **Domain** | Contém as entidades, value objects, repositórios (interfaces) e regras de negócio puras. É o coração do sistema — não depende de frameworks ou infraestrutura. |
+| **Application** | Orquestra os casos de uso. Contém Commands (ações que alteram estado), Queries (leituras), UseCases (fluxos executados pelo usuário) e DTOs. Coordena o Domain e a Infrastructure. |
+| **Infrastructure** | Implementações concretas: persistência (MySQL), mensageria (Kafka), parser COTAHIST, servidor HTTP, router. Aqui ficam os detalhes técnicos. |
+| **Presentation** | Camada de entrada: controllers HTTP, adaptadores que expõem a API REST. Traduz requisições em chamadas à Application. |
+
+### SharedKernel
+
+O **SharedKernel** agrupa conceitos compartilhados entre contextos (Money, Percentage, Ticker, Entity base, erros de domínio), evitando duplicação e mantendo consistência.
+
+### UseCases
+
+As ações executadas pelo usuário são modeladas como **UseCases** (pastas `UseCases/` e sufixo `*UseCase.go`), deixando explícito que representam fluxos de aplicação iniciados por interação do usuário.
+
+---
+
 ## Estrutura do Projeto
 
-O projeto segue a arquitetura **Domain-Driven Design (DDD)** com os pacotes organizados na pasta `internal/`:
+O código está organizado na pasta `internal/`:
 
 ```
 /
@@ -71,8 +110,8 @@ O projeto segue a arquitetura **Domain-Driven Design (DDD)** com os pacotes orga
 │   │   │   ├── ValueObjects/
 │   │   │   │   ├── AveragePrice.go
 │   │   │   │   └── Quantity.go
-│   │   │   ├── Services/
-│   │   │   │   └── PortfolioValuationService.go
+│   │   │   ├── UseCases/
+│   │   │   │   └── PortfolioValuationUseCase.go
 │   │   │   └── Repositories/
 │   │   │       └── CustodyRepository.go
 │   │   ├── Application/
@@ -112,6 +151,8 @@ O projeto segue a arquitetura **Domain-Driven Design (DDD)** com os pacotes orga
 │   │   │   └── Repositories/
 │   │   │       └── QuoteRepository.go
 │   │   ├── Application/
+│   │   │   ├── UseCases/
+│   │   │   │   └── QuoteUseCase.go
 │   │   │   └── Queries/
 │   │   │       └── GetClosingPrice.go
 │   │   └── Infrastructure/
@@ -130,14 +171,14 @@ O projeto segue a arquitetura **Domain-Driven Design (DDD)** com os pacotes orga
 │   │   │   ├── ValueObjects/
 │   │   │   │   ├── StandardLot.go
 │   │   │   │   └── OrderQuantity.go
-│   │   │   ├── Services/
-│   │   │   │   └── PurchaseCalculationService.go
+│   │   │   ├── UseCases/
+│   │   │   │   └── PurchaseCalculationUseCase.go
 │   │   │   └── Repositories/
 │   │   │       └── PurchaseOrderRepository.go
 │   │   ├── Application/
 │   │   │   ├── Commands/
 │   │   │   │   └── ExecuteConsolidatedPurchase.go
-│   │   │   └── Services/
+│   │   │   └── UseCases/
 │   │   │       └── PurchaseProgramEngine.go
 │   │   └── Infrastructure/
 │   │       └── Persistence/
@@ -147,14 +188,14 @@ O projeto segue a arquitetura **Domain-Driven Design (DDD)** com os pacotes orga
 │   │   ├── Domain/
 │   │   │   ├── Entities/
 │   │   │   │   └── Distribution.go
-│   │   │   ├── Services/
-│   │   │   │   └── DistributionService.go
+│   │   │   ├── UseCases/
+│   │   │   │   └── DistributionUseCase.go
 │   │   │   └── Repositories/
 │   │   │       └── DistributionRepository.go
 │   │   ├── Application/
 │   │   │   ├── Commands/
 │   │   │   │   └── DistributeToChildAccounts.go
-│   │   │   └── Services/
+│   │   │   └── UseCases/
 │   │   │       └── DistributionEngine.go
 │   │   └── Infrastructure/
 │   │       └── Persistence/
@@ -162,13 +203,13 @@ O projeto segue a arquitetura **Domain-Driven Design (DDD)** com os pacotes orga
 │   │
 │   ├── Rebalancing/              # Bounded Context: Rebalanceamento
 │   │   ├── Domain/
-│   │   │   ├── Services/
-│   │   │   │   ├── BasketChangeRebalancingService.go
-│   │   │   │   └── ProportionDeviationRebalancingService.go
+│   │   │   ├── UseCases/
+│   │   │   │   ├── BasketChangeRebalancingUseCase.go
+│   │   │   │   └── ProportionDeviationRebalancingUseCase.go
 │   │   │   └── ValueObjects/
 │   │   │       └── DeviationThreshold.go
 │   │   └── Application/
-│   │       └── Services/
+│   │       └── UseCases/
 │   │           └── RebalancingEngine.go
 │   │
 │   ├── Tax/                      # Bounded Context: Impostos
@@ -176,8 +217,8 @@ O projeto segue a arquitetura **Domain-Driven Design (DDD)** com os pacotes orga
 │   │   │   ├── ValueObjects/
 │   │   │   │   ├── IRDedoDuro.go
 │   │   │   │   └── IRProfitTax.go
-│   │   │   └── Services/
-│   │   │       └── TaxCalculationService.go
+│   │   │   └── UseCases/
+│   │   │       └── TaxCalculationUseCase.go
 │   │   ├── Application/
 │   │   │   └── Commands/
 │   │   │       └── PublishTaxEvent.go
@@ -190,8 +231,8 @@ O projeto segue a arquitetura **Domain-Driven Design (DDD)** com os pacotes orga
 │   │   │   └── ValueObjects/
 │   │   │       └── PurchaseSchedule.go
 │   │   └── Application/
-│   │       └── Services/
-│   │           └── PurchaseSchedulerService.go
+│   │       └── UseCases/
+│   │           └── PurchaseSchedulerUseCase.go
 │   │
 │   ├── Infrastructure/           # Infraestrutura compartilhada
 │   │   ├── Config/
@@ -205,18 +246,20 @@ O projeto segue a arquitetura **Domain-Driven Design (DDD)** com os pacotes orga
 │   │   │   └── Consumer.go
 │   │   ├── logger/
 │   │   │   └── logger.go
+│   │   ├── router/
+│   │   │   └── router.go
 │   │   └── server/
 │   │       └── server.go
 │   │
 │   └── Presentation/              # Camada de apresentação
-│       ├── API/
-│       │   ├── Client/
-│       │   │   └── ClientController.go
-│       │   ├── Admin/
-│       │   │   └── AdminController.go
-│       │   ├── Middleware/
-│       │   └── Swagger/
-│       └── DTOs/
+│       └── API/
+│           ├── Client/
+│           │   ├── ClientController.go
+│           │   └── quote_adapter.go
+│           ├── Admin/
+│           │   └── AdminController.go
+│           └── Motor/
+│               └── MotorController.go
 │
 ├── cotacoes/                     # Arquivos COTAHIST da B3
 │

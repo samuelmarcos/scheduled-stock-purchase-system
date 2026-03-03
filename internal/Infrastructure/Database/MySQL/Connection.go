@@ -6,16 +6,6 @@ import (
 	"gorm.io/gorm"
 )
 
-type MySQLConnection struct {
-	Config *config.AppConfig
-	DB     *gorm.DB
-}
-
-func NewMySQLConnection(db *gorm.DB, config *config.AppConfig) (*MySQLConnection, error) {
-	db, err := gorm.Open(mysql.Open(config.DatabaseHost), &gorm.Config{})
-	if err != nil {
-		return nil, err
-	}
-	return &MySQLConnection{DB: db, Config: config}, nil
-
+func NewConnection(cfg *config.AppConfig) (*gorm.DB, error) {
+	return gorm.Open(mysql.Open(cfg.DSN()), &gorm.Config{})
 }
