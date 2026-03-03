@@ -2,6 +2,24 @@
 
 Sistema de Compra Programada de Acoes
 
+## Ambiente Local (Docker)
+
+Para subir MySQL e Kafka para testes locais:
+
+```bash
+docker-compose up -d
+```
+
+**Serviços:**
+- **MySQL** – `localhost:3306` (user: `app`, password: `app123`, database: `scheduled_stock_purchase`)
+- **Kafka** – `localhost:9092`
+
+Copie o `.env.example` para `.env` e ajuste se necessário:
+
+```bash
+cp .env.example .env
+```
+
 ## Estrutura do Projeto
 
 O projeto segue a arquitetura **Domain-Driven Design (DDD)** com os pacotes organizados na pasta `internal/`:
