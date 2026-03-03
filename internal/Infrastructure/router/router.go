@@ -2,6 +2,7 @@ package router
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/samuelmarcos/scheduled-stock-purchase-system/internal/Infrastructure/logger"
 	"github.com/samuelmarcos/scheduled-stock-purchase-system/internal/Infrastructure/server"
 	admin "github.com/samuelmarcos/scheduled-stock-purchase-system/internal/Presentation/API/Admin"
 	client "github.com/samuelmarcos/scheduled-stock-purchase-system/internal/Presentation/API/Client"
@@ -17,6 +18,7 @@ func NewKafkaTaxPublisher(broker, topic string) *taxkafka.TaxEventPublisher {
 
 type RouterConfig struct {
 	DB           *gorm.DB
+	Logger       logger.Logger
 	CotacoesPath string
 	KafkaBroker  string
 	KafkaTopic   string
@@ -25,15 +27,15 @@ type RouterConfig struct {
 // GetHandlers retorna a lista de handlers para o server registrar no Start()
 func GetHandlers(cfg RouterConfig) []server.Handler {
 	quoteUseCase := client.NewQuoteUseCaseAdapter(cfg.CotacoesPath)
-	clientHandler := client.NewClientHandler(cfg.DB, quoteUseCase)
-	adminHandler := admin.NewAdminHandler(cfg.DB)
+	clientHandler := client.NewClientHandler(cfg.DB, quoteUseCase, cfg.Logger)
+	adminHandler := admin.NewAdminHandler(cfg.DB, cfg.Logger)
 
 	var taxPublisher usecases.TaxPublisher
 	if cfg.KafkaBroker != "" && cfg.KafkaTopic != "" {
 		taxPublisher = NewKafkaTaxPublisher(cfg.KafkaBroker, cfg.KafkaTopic)
 	}
 	engine := usecases.NewPurchaseProgramEngine(cfg.DB, cfg.CotacoesPath, taxPublisher)
-	motorHandler := motor.NewMotorHandler(engine)
+	motorHandler := motor.NewMotorHandler(engine, cfg.Logger)
 
 	return []server.Handler{
 		// Health

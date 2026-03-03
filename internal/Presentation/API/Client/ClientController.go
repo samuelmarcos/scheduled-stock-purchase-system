@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/samuelmarcos/scheduled-stock-purchase-system/internal/Infrastructure/logger"
+	"github.com/samuelmarcos/scheduled-stock-purchase-system/internal/Presentation/API/httputil"
 	"github.com/samuelmarcos/scheduled-stock-purchase-system/internal/domain/models"
 	"gorm.io/gorm"
 )
@@ -28,34 +30,29 @@ type QuoteUseCase interface {
 type ClientHandler struct {
 	db           *gorm.DB
 	quoteUseCase QuoteUseCase
+	logger       logger.Logger
 }
 
-func NewClientHandler(db *gorm.DB, quoteUseCase QuoteUseCase) *ClientHandler {
-	return &ClientHandler{db: db, quoteUseCase: quoteUseCase}
+func NewClientHandler(db *gorm.DB, quoteUseCase QuoteUseCase, log logger.Logger) *ClientHandler {
+	return &ClientHandler{db: db, quoteUseCase: quoteUseCase, logger: log}
 }
 
 func (h *ClientHandler) Adesao(c *gin.Context) {
 	var req AdesaoRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"erro": "Dados inválidos", "codigo": "DADOS_INVALIDOS"})
+		httputil.RespondError(c, h.logger, http.StatusBadRequest, "Adesao: dados inválidos", gin.H{"erro": "Dados inválidos", "codigo": "DADOS_INVALIDOS"}, "erro", err)
 		return
 	}
 
 	if req.ValorMensal < ValorMensalMinimo {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"erro":   "O valor mensal mínimo é de R$ 100,00.",
-			"codigo": "VALOR_MENSAL_INVALIDO",
-		})
+		httputil.RespondError(c, h.logger, http.StatusBadRequest, "Adesao: valor mensal inválido", gin.H{"erro": "O valor mensal mínimo é de R$ 100,00.", "codigo": "VALOR_MENSAL_INVALIDO"}, "valorMensal", req.ValorMensal, "minimo", ValorMensalMinimo)
 		return
 	}
 
 	cpfLimpo := limparCPF(req.CPF)
 	var existente models.Cliente
 	if err := h.db.Where("cpf = ?", cpfLimpo).First(&existente).Error; err == nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"erro":   "CPF já cadastrado no sistema.",
-			"codigo": "CLIENTE_CPF_DUPLICADO",
-		})
+		httputil.RespondError(c, h.logger, http.StatusBadRequest, "Adesao: CPF já cadastrado", gin.H{"erro": "CPF já cadastrado no sistema.", "codigo": "CLIENTE_CPF_DUPLICADO"}, "cpf", cpfLimpo)
 		return
 	}
 
@@ -88,10 +85,11 @@ func (h *ClientHandler) Adesao(c *gin.Context) {
 		cliente.ContaGrafica = &conta
 		return nil
 	}); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"erro": err.Error()})
+		httputil.RespondError(c, h.logger, http.StatusInternalServerError, "Adesao: erro ao criar cliente", gin.H{"erro": err.Error()}, "erro", err)
 		return
 	}
 
+	h.logger.Info("Adesao: cliente criado com sucesso", "clienteId", cliente.ID, "nome", req.Nome)
 	c.JSON(http.StatusCreated, toAdesaoResponse(&cliente))
 }
 
@@ -99,12 +97,12 @@ func (h *ClientHandler) Saida(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("clienteId"), 10, 64)
 	var cliente models.Cliente
 	if err := h.db.First(&cliente, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"erro": "Cliente não encontrado.", "codigo": "CLIENTE_NAO_ENCONTRADO"})
+		httputil.RespondError(c, h.logger, http.StatusNotFound, "Saida: cliente não encontrado", gin.H{"erro": "Cliente não encontrado.", "codigo": "CLIENTE_NAO_ENCONTRADO"}, "clienteId", id)
 		return
 	}
 
 	if !cliente.Ativo {
-		c.JSON(http.StatusBadRequest, gin.H{"erro": "Cliente já havia saído do produto.", "codigo": "CLIENTE_JA_INATIVO"})
+		httputil.RespondError(c, h.logger, http.StatusBadRequest, "Saida: cliente já inativo", gin.H{"erro": "Cliente já havia saído do produto.", "codigo": "CLIENTE_JA_INATIVO"}, "clienteId", id)
 		return
 	}
 
@@ -113,6 +111,7 @@ func (h *ClientHandler) Saida(c *gin.Context) {
 	cliente.DataSaida = &saida
 	h.db.Save(&cliente)
 
+	h.logger.Info("Saida: adesão encerrada", "clienteId", id, "nome", cliente.Nome)
 	c.JSON(http.StatusOK, gin.H{
 		"clienteId": cliente.ID,
 		"nome":      cliente.Nome,
@@ -128,21 +127,18 @@ func (h *ClientHandler) AlterarValorMensal(c *gin.Context) {
 		NovoValorMensal float64 `json:"novoValorMensal" binding:"required"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"erro": "Dados inválidos"})
+		httputil.RespondError(c, h.logger, http.StatusBadRequest, "AlterarValorMensal: dados inválidos", gin.H{"erro": "Dados inválidos"}, "erro", err)
 		return
 	}
 
 	if req.NovoValorMensal < ValorMensalMinimo {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"erro":   "O valor mensal mínimo é de R$ 100,00.",
-			"codigo": "VALOR_MENSAL_INVALIDO",
-		})
+		httputil.RespondError(c, h.logger, http.StatusBadRequest, "AlterarValorMensal: valor inválido", gin.H{"erro": "O valor mensal mínimo é de R$ 100,00.", "codigo": "VALOR_MENSAL_INVALIDO"}, "clienteId", id, "novoValor", req.NovoValorMensal)
 		return
 	}
 
 	var cliente models.Cliente
 	if err := h.db.First(&cliente, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"erro": "Cliente não encontrado.", "codigo": "CLIENTE_NAO_ENCONTRADO"})
+		httputil.RespondError(c, h.logger, http.StatusNotFound, "AlterarValorMensal: cliente não encontrado", gin.H{"erro": "Cliente não encontrado.", "codigo": "CLIENTE_NAO_ENCONTRADO"}, "clienteId", id)
 		return
 	}
 
@@ -150,6 +146,7 @@ func (h *ClientHandler) AlterarValorMensal(c *gin.Context) {
 	cliente.ValorMensal = req.NovoValorMensal
 	h.db.Save(&cliente)
 
+	h.logger.Info("AlterarValorMensal: valor atualizado", "clienteId", id, "anterior", anterior, "novo", req.NovoValorMensal)
 	c.JSON(http.StatusOK, gin.H{
 		"clienteId":           cliente.ID,
 		"valorMensalAnterior": anterior,
@@ -163,12 +160,13 @@ func (h *ClientHandler) ConsultarCarteira(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("clienteId"), 10, 64)
 	var cliente models.Cliente
 	if err := h.db.Preload("ContaGrafica.Custodias").First(&cliente, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"erro": "Cliente não encontrado.", "codigo": "CLIENTE_NAO_ENCONTRADO"})
+		httputil.RespondError(c, h.logger, http.StatusNotFound, "ConsultarCarteira: cliente não encontrado", gin.H{"erro": "Cliente não encontrado.", "codigo": "CLIENTE_NAO_ENCONTRADO"}, "clienteId", id)
 		return
 	}
 
 	cotacoes := h.obterCotacoesParaCliente(&cliente)
 	resp := buildCarteiraResponse(&cliente, cotacoes)
+	h.logger.Info("ConsultarCarteira: consulta realizada", "clienteId", id)
 	c.JSON(http.StatusOK, resp)
 }
 
@@ -176,11 +174,12 @@ func (h *ClientHandler) ConsultarRentabilidade(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("clienteId"), 10, 64)
 	var cliente models.Cliente
 	if err := h.db.Preload("ContaGrafica.Custodias").First(&cliente, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"erro": "Cliente não encontrado.", "codigo": "CLIENTE_NAO_ENCONTRADO"})
+		httputil.RespondError(c, h.logger, http.StatusNotFound, "ConsultarRentabilidade: cliente não encontrado", gin.H{"erro": "Cliente não encontrado.", "codigo": "CLIENTE_NAO_ENCONTRADO"}, "clienteId", id)
 		return
 	}
 	cotacoes := h.obterCotacoesParaCliente(&cliente)
 	resp := buildRentabilidadeResponse(&cliente, cotacoes)
+	h.logger.Info("ConsultarRentabilidade: consulta realizada", "clienteId", id)
 	c.JSON(http.StatusOK, resp)
 }
 

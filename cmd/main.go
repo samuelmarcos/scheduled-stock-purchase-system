@@ -39,6 +39,7 @@ func main() {
 
 	handlers := router.GetHandlers(router.RouterConfig{
 		DB:           db,
+		Logger:       log,
 		CotacoesPath: cfg.CotacoesPath,
 		KafkaBroker:  cfg.KafkaBroker,
 		KafkaTopic:   cfg.KafkaTopic,
